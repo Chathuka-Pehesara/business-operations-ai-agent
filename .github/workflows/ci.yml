@@ -1,5 +1,5 @@
 
-name: Backend CI
+name: Project CI
 
 on:
   push:
@@ -8,7 +8,8 @@ on:
     branches: [main]
 
 jobs:
-  test-backend:
+  backend:
+    name: Backend - Python
     runs-on: ubuntu-latest
 
     defaults:
@@ -36,3 +37,36 @@ jobs:
 
       - name: Run tests
         run: pytest -v
+
+  frontend:
+    name: Frontend - Next.js
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check TypeScript
+        run: pnpm exec tsc --noEmit
+
+      - name: Build frontend
+        run: pnpm build
