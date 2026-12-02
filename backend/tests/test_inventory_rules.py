@@ -1,6 +1,9 @@
 from decimal import Decimal
+
 import pytest
+
 from app.services.inventory_rules import is_low_stock
+
 
 def test_at_reorder_level_is_low_stock():
     assert is_low_stock(Decimal("25"), Decimal("25"))

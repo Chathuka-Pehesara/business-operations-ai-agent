@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.core.config import settings
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, version="0.1.0")
