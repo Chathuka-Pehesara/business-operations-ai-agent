@@ -1,16 +1,43 @@
 from decimal import Decimal
-
 import pytest
+from sqlalchemy.orm import Session
+from app.core.exceptions import BusinessRuleError
+from app.models.inventory import InventoryItem
+from app.services.inventory_service import adjust_stock, list_inventory
 
-from app.services.inventory_rules import is_low_stock
 
+def test_low_stock_calculation_and_non_negative_guard(db_session: Session, seed_users):
+    staff = seed_users["staff"]
+    yarn = InventoryItem(
+        sku="YRN-COT-01",
+        name="Cotton Yarn",
+        category="Raw Materials",
+        unit="kg",
+        quantity=Decimal("10.000"),
+        reorder_level=Decimal("15.000"),
+    )
+    db_session.add(yarn)
+    db_session.commit()
+    db_session.refresh(yarn)
 
-def test_at_reorder_level_is_low_stock():
-    assert is_low_stock(Decimal("25"), Decimal("25"))
+    low_items = list_inventory(db_session, low_stock_only=True)
+    assert len(low_items) == 1
+    assert low_items[0].sku == "YRN-COT-01"
 
-def test_above_reorder_level_is_not_low_stock():
-    assert not is_low_stock(Decimal("26"), Decimal("25"))
+    with pytest.raises(BusinessRuleError, match="cannot become negative"):
+        adjust_stock(
+            db=db_session,
+            item_id=yarn.id,
+            actor=staff,
+            delta_quantity=Decimal("-20.000"),
+            reason="Excessive issue attempt",
+        )
 
-def test_negative_quantity_rejected():
-    with pytest.raises(ValueError):
-        is_low_stock(Decimal("-1"), Decimal("10"))
+    updated = adjust_stock(
+        db=db_session,
+        item_id=yarn.id,
+        actor=staff,
+        delta_quantity=Decimal("-5.000"),
+        reason="Production sample",
+    )
+    assert updated.quantity == Decimal("5.000")
