@@ -7,8 +7,20 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.models.audit import AuditLog
 from app.models.inventory import InventoryItem
 from app.models.user import User, UserRole
-from app.schemas.inventory import InventoryCreate, InventoryResponse, StockAdjustRequest
-from app.services.inventory_service import adjust_stock, list_inventory
+from app.schemas.inventory import (
+    InventoryCreate,
+    InventoryResponse,
+    InventoryUpdate,
+    StockAdjustRequest,
+    StockMovementResponse,
+)
+from app.services.inventory_service import (
+    adjust_stock,
+    get_inventory_item,
+    list_inventory,
+    list_stock_movements,
+    update_inventory_item,
+)
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -23,6 +35,15 @@ def get_inventory(
     _: User = Depends(get_current_user),
 ) -> list[InventoryItem]:
     return list_inventory(db, sku=sku, name=name, category=category, low_stock_only=low_stock_only)
+
+
+@router.get("/{item_id}", response_model=InventoryResponse)
+def read_inventory_item(
+    item_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> InventoryItem:
+    return get_inventory_item(db, item_id=item_id)
 
 
 @router.post("", response_model=InventoryResponse, status_code=201)
@@ -51,6 +72,24 @@ def create_inventory_item(
     db.commit()
     db.refresh(item)
     return item
+
+
+@router.patch("/{item_id}", response_model=InventoryResponse)
+def patch_inventory_item(
+    item_id: int,
+    payload: InventoryUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.OPS_MANAGER)),
+) -> InventoryItem:
+    return update_inventory_item(
+        db=db,
+        item_id=item_id,
+        actor=current_user,
+        name=payload.name,
+        category=payload.category,
+        unit=payload.unit,
+        reorder_level=payload.reorder_level,
+    )
 
 
 @router.patch("/{item_id}/deactivate", response_model=InventoryResponse)
@@ -93,3 +132,12 @@ def adjust_inventory_stock(
         reason=payload.reason,
         movement_type=payload.movement_type,
     )
+
+
+@router.get("/{item_id}/movements", response_model=list[StockMovementResponse])
+def get_item_movements(
+    item_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[StockMovementResponse]:
+    return list_stock_movements(db=db, item_id=item_id)
