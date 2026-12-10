@@ -11,8 +11,8 @@ def seed() -> None:
     db = SessionLocal()
     try:
         demo_users = [
-            ("admin@bizops.local", "Admin User", "AdminPass123!", UserRole.ADMIN),
-            ("manager@bizops.local", "Ops Manager", "ManagerPass123!", UserRole.OPS_MANAGER),
+            ("admin@gmail.com", "Admin User", "AdminPass123!", UserRole.ADMIN),
+            ("manager@gmail.com", "Ops Manager", "ManagerPass123!", UserRole.OPS_MANAGER),
             ("staff@bizops.local", "Staff Member", "StaffPass123!", UserRole.STAFF),
             ("viewer@bizops.local", "Read Viewer", "ViewerPass123!", UserRole.VIEWER),
         ]
