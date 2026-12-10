@@ -1,37 +1,32 @@
-import Link from "next/link";
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function Home() {
-  return (
-    <div className="min-h-screen bg-white text-neutral-900">
-      <main className="mx-auto max-w-4xl px-6 py-16">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Business Operations AI Agent
-        </h1>
-        <p className="mt-2 text-neutral-600">
-          Phase 2 workspace is active. Jump directly to your operational views below.
-        </p>
+  const router = useRouter();
 
-        <div className="mt-8 flex flex-wrap gap-4">
-          <Link
-            href="/inventory"
-            className="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800"
-          >
-            Inventory
-          </Link>
-          <Link
-            href="/suppliers"
-            className="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm font-medium text-neutral-900 hover:bg-neutral-100"
-          >
-            Suppliers &amp; Offers
-          </Link>
-          <Link
-            href="/purchase-orders"
-            className="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm font-medium text-neutral-900 hover:bg-neutral-100"
-          >
-            Purchase Orders
-          </Link>
-        </div>
-      </main>
+  useEffect(() => {
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("bizops_token")
+        : null;
+
+    const target = token ? "/dashboard" : "/login";
+    router.replace(target);
+
+    const timer = window.setTimeout(() => {
+      if (window.location.pathname === "/") {
+        window.location.replace(target);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-600">
+      Redirecting...
     </div>
   );
 }

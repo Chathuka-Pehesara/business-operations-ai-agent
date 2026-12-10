@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
     adjustInventoryStock,
@@ -11,8 +12,21 @@ import {
     MovementType,
 } from "@/lib/inventoryApi";
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+interface CurrentUser {
+    id: number;
+    email: string;
+    full_name: string;
+    role: string;
+    is_active: boolean;
+}
+
 export default function InventoryPage() {
+    const router = useRouter();
     const [token, setToken] = useState<string>("");
+    const [authReady, setAuthReady] = useState<boolean>(false);
+    const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
     const [items, setItems] = useState<InventoryItem[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -24,27 +38,60 @@ export default function InventoryPage() {
     const [categoryFilter, setCategoryFilter] = useState("");
     const [lowStockOnly, setLowStockOnly] = useState(false);
 
-    // Create item form
+    // Admin create item form
     const [sku, setSku] = useState("");
     const [name, setName] = useState("");
-    const [category, setCategory] = useState("Raw Materials");
-    const [unit, setUnit] = useState("kg");
+    const [category, setCategory] = useState("");
+    const [unit, setUnit] = useState("");
     const [quantity, setQuantity] = useState("0.000");
-    const [reorderLevel, setReorderLevel] = useState("10.000");
+    const [reorderLevel, setReorderLevel] = useState("0.000");
 
-    // Stock adjustment state
+    // Stock adjustment form
     const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
-    const [deltaQty, setDeltaQty] = useState("-5.000");
+    const [deltaQty, setDeltaQty] = useState("-1.000");
     const [movementType, setMovementType] = useState<MovementType>("ISSUE");
     const [reason, setReason] = useState("");
+
+    const isAdmin = currentUser?.role === "ADMIN";
 
     useEffect(() => {
         const saved =
             typeof window !== "undefined"
                 ? window.localStorage.getItem("bizops_token") ?? ""
                 : "";
-        if (saved) setToken(saved);
-    }, []);
+
+        if (!saved.trim()) {
+            router.replace("/login");
+            return;
+        }
+
+        setToken(saved);
+
+        async function loadSession(authToken: string) {
+            try {
+                const res = await fetch(`${API_BASE}/api/v1/auth/me`, {
+                    headers: { Authorization: `Bearer ${authToken}` },
+                });
+                if (!res.ok) {
+                    if (typeof window !== "undefined") {
+                        window.localStorage.removeItem("bizops_token");
+                    }
+                    router.replace("/login");
+                    return;
+                }
+                const profile = (await res.json()) as CurrentUser;
+                setCurrentUser(profile);
+            } catch (err) {
+                setErrorMsg(
+                    err instanceof Error ? err.message : "Unable to verify user session."
+                );
+            } finally {
+                setAuthReady(true);
+            }
+        }
+
+        void loadSession(saved);
+    }, [router]);
 
     const loadItems = useCallback(async () => {
         if (!token.trim()) {
@@ -72,18 +119,15 @@ export default function InventoryPage() {
     }, [token, skuFilter, nameFilter, categoryFilter, lowStockOnly, selectedItemId]);
 
     useEffect(() => {
-        void loadItems();
-    }, [loadItems]);
-
-    const handleTokenChange = (value: string) => {
-        setToken(value);
-        if (typeof window !== "undefined") {
-            window.localStorage.setItem("bizops_token", value);
+        if (authReady && token.trim()) {
+            void loadItems();
         }
-    };
+    }, [authReady, token, loadItems]);
 
     const handleCreateItem = async (e: FormEvent) => {
         e.preventDefault();
+        if (!isAdmin) return;
+
         setErrorMsg(null);
         setStatusMsg(null);
         try {
@@ -97,6 +141,8 @@ export default function InventoryPage() {
             });
             setSku("");
             setName("");
+            setCategory("");
+            setUnit("");
             setStatusMsg(`Created item ${created.sku} (${created.name}).`);
             await loadItems();
         } catch (err) {
@@ -129,6 +175,8 @@ export default function InventoryPage() {
     };
 
     const handleDeactivate = async (itemId: number, itemSku: string) => {
+        if (!isAdmin) return;
+
         setErrorMsg(null);
         setStatusMsg(null);
         try {
@@ -141,32 +189,37 @@ export default function InventoryPage() {
     };
 
     const inputClass =
-        "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none";
+        "w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none";
 
     return (
         <div className="min-h-screen bg-white text-neutral-900">
             <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-                <header className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
+                <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
                     <div>
-                        <h1 className="text-3xl font-semibold tracking-tight text-neutral-950">
-                            Inventory Management
-                        </h1>
+                        <div className="flex items-center gap-3">
+                            <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+                                Inventory Management
+                            </h1>
+                            {currentUser && (
+                                <span className="rounded-full border border-neutral-300 bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-800">
+                                    {currentUser.role}
+                                </span>
+                            )}
+                        </div>
                         <p className="mt-1 text-sm text-neutral-600">
-                            Track stock levels, low-stock alerts, adjustments, and movement history.
+                            {currentUser
+                                ? `${currentUser.full_name} · ${currentUser.email}`
+                                : "Stock tracking, adjustments, and movement history."}
                         </p>
                     </div>
-                    <div className="w-full max-w-sm">
-                        <label htmlFor="jwt-token" className="block text-xs font-medium text-neutral-700">
-                            Bearer JWT Token
-                        </label>
-                        <input
-                            id="jwt-token"
-                            type="password"
-                            value={token}
-                            onChange={(e) => handleTokenChange(e.target.value)}
-                            placeholder="Paste token from /api/v1/auth/login"
-                            className={`mt-1.5 ${inputClass}`}
-                        />
+
+                    <div className="flex items-center gap-2.5">
+                        <Link
+                            href="/dashboard"
+                            className="rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100"
+                        >
+                            Dashboard
+                        </Link>
                     </div>
                 </header>
 
@@ -188,7 +241,6 @@ export default function InventoryPage() {
                     </div>
                 )}
 
-                {/* Search & Filter Controls */}
                 <section
                     aria-label="Inventory filters"
                     className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 md:grid-cols-5"
@@ -196,7 +248,7 @@ export default function InventoryPage() {
                     <input
                         type="text"
                         aria-label="Filter by SKU"
-                        placeholder="Filter SKU..."
+                        placeholder="SKU"
                         value={skuFilter}
                         onChange={(e) => setSkuFilter(e.target.value)}
                         className={inputClass}
@@ -204,7 +256,7 @@ export default function InventoryPage() {
                     <input
                         type="text"
                         aria-label="Filter by Name"
-                        placeholder="Filter Name..."
+                        placeholder="Item name"
                         value={nameFilter}
                         onChange={(e) => setNameFilter(e.target.value)}
                         className={inputClass}
@@ -212,7 +264,7 @@ export default function InventoryPage() {
                     <input
                         type="text"
                         aria-label="Filter by Category"
-                        placeholder="Filter Category..."
+                        placeholder="Category"
                         value={categoryFilter}
                         onChange={(e) => setCategoryFilter(e.target.value)}
                         className={inputClass}
@@ -235,7 +287,6 @@ export default function InventoryPage() {
                     </button>
                 </section>
 
-                {/* Inventory Table */}
                 <section
                     aria-label="Inventory items"
                     className="overflow-x-auto rounded-xl border border-neutral-200 bg-white"
@@ -262,9 +313,7 @@ export default function InventoryPage() {
                             ) : items.length === 0 ? (
                                 <tr>
                                     <td colSpan={7} className="p-5 text-center text-neutral-500">
-                                        {token.trim()
-                                            ? "No matching inventory items found."
-                                            : "Enter a valid Bearer JWT token above to load inventory."}
+                                        No matching inventory items found.
                                     </td>
                                 </tr>
                             ) : (
@@ -272,7 +321,10 @@ export default function InventoryPage() {
                                     <tr key={item.id} className="hover:bg-neutral-50">
                                         <td className="p-3.5 font-mono text-neutral-800">{item.sku}</td>
                                         <td className="p-3.5 font-medium text-neutral-950">
-                                            <Link href={`/inventory/${item.id}`} className="underline">
+                                            <Link
+                                                href={`/inventory/${item.id}`}
+                                                className="underline decoration-neutral-300 underline-offset-4 hover:text-neutral-700"
+                                            >
                                                 {item.name}
                                             </Link>
                                         </td>
@@ -294,27 +346,31 @@ export default function InventoryPage() {
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="flex flex-wrap gap-2 p-3.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => setSelectedItemId(item.id)}
-                                                className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-800 hover:bg-neutral-100"
-                                            >
-                                                Adjust
-                                            </button>
-                                            <Link
-                                                href={`/inventory/${item.id}`}
-                                                className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-800 hover:bg-neutral-100"
-                                            >
-                                                History
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                onClick={() => void handleDeactivate(item.id, item.sku)}
-                                                className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-xs text-red-700 hover:bg-red-100"
-                                            >
-                                                Deactivate
-                                            </button>
+                                        <td className="p-3.5">
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedItemId(item.id)}
+                                                    className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100"
+                                                >
+                                                    Adjust
+                                                </button>
+                                                <Link
+                                                    href={`/inventory/${item.id}`}
+                                                    className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100"
+                                                >
+                                                    History
+                                                </Link>
+                                                {isAdmin && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleDeactivate(item.id, item.sku)}
+                                                        className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-100"
+                                                    >
+                                                        Deactivate
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))
@@ -323,93 +379,110 @@ export default function InventoryPage() {
                     </table>
                 </section>
 
-                {/* Create Item & Adjust Stock Forms */}
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <form
-                        onSubmit={handleCreateItem}
-                        className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50 p-5"
-                    >
-                        <h2 className="text-lg font-semibold text-neutral-950">Create Inventory Item</h2>
-                        <input
-                            type="text"
-                            required
-                            placeholder="SKU (e.g. YRN-COT-02)"
-                            value={sku}
-                            onChange={(e) => setSku(e.target.value)}
-                            className={inputClass}
-                        />
-                        <input
-                            type="text"
-                            required
-                            placeholder="Item Name"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            className={inputClass}
-                        />
-                        <div className="grid grid-cols-2 gap-3">
-                            <input
-                                type="text"
-                                required
-                                placeholder="Category"
-                                value={category}
-                                onChange={(e) => setCategory(e.target.value)}
-                                className={inputClass}
-                            />
-                            <input
-                                type="text"
-                                required
-                                placeholder="Unit (kg, pcs, m)"
-                                value={unit}
-                                onChange={(e) => setUnit(e.target.value)}
-                                className={inputClass}
-                            />
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs text-neutral-600">Initial Quantity</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={quantity}
-                                    onChange={(e) => setQuantity(e.target.value)}
-                                    className={`mt-1 ${inputClass}`}
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-neutral-600">Reorder Level</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={reorderLevel}
-                                    onChange={(e) => setReorderLevel(e.target.value)}
-                                    className={`mt-1 ${inputClass}`}
-                                />
-                            </div>
-                        </div>
-                        <button
-                            type="submit"
-                            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
+                <div
+                    className={`grid grid-cols-1 gap-6 ${isAdmin ? "md:grid-cols-2" : "md:grid-cols-1"
+                        }`}
+                >
+                    {isAdmin && (
+                        <form
+                            onSubmit={handleCreateItem}
+                            className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50 p-6"
                         >
-                            Create Item
-                        </button>
-                    </form>
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-base font-semibold text-neutral-950">
+                                    Create Inventory Item
+                                </h2>
+                                <span className="rounded-md bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-800">
+                                    Admin Only
+                                </span>
+                            </div>
+                            <input
+                                type="text"
+                                required
+                                placeholder="SKU"
+                                value={sku}
+                                onChange={(e) => setSku(e.target.value)}
+                                className={inputClass}
+                            />
+                            <input
+                                type="text"
+                                required
+                                placeholder="Item name"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                className={inputClass}
+                            />
+                            <div className="grid grid-cols-2 gap-3">
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="Category"
+                                    value={category}
+                                    onChange={(e) => setCategory(e.target.value)}
+                                    className={inputClass}
+                                />
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="Unit"
+                                    value={unit}
+                                    onChange={(e) => setUnit(e.target.value)}
+                                    className={inputClass}
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-neutral-700">
+                                        Initial Quantity
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={quantity}
+                                        onChange={(e) => setQuantity(e.target.value)}
+                                        className={`mt-1.5 ${inputClass}`}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-neutral-700">
+                                        Reorder Level
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={reorderLevel}
+                                        onChange={(e) => setReorderLevel(e.target.value)}
+                                        className={`mt-1.5 ${inputClass}`}
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                type="submit"
+                                className="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
+                            >
+                                Create Item
+                            </button>
+                        </form>
+                    )}
 
                     <form
                         onSubmit={handleAdjustStock}
-                        className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50 p-5"
+                        className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50 p-6"
                     >
-                        <h2 className="text-lg font-semibold text-neutral-950">Adjust Stock</h2>
+                        <h2 className="text-base font-semibold text-neutral-950">
+                            Adjust Stock
+                        </h2>
                         <div>
-                            <label htmlFor="adjust-item" className="block text-xs text-neutral-600">
+                            <label htmlFor="adjust-item" className="block text-xs font-medium text-neutral-700">
                                 Target Item
                             </label>
                             <select
                                 id="adjust-item"
                                 value={selectedItemId ?? ""}
                                 onChange={(e) => setSelectedItemId(Number(e.target.value) || null)}
-                                className={`mt-1 ${inputClass}`}
+                                className={`mt-1.5 ${inputClass}`}
                             >
-                                <option value="">Select item...</option>
+                                <option value="">Select item</option>
                                 {items.map((item) => (
                                     <option key={item.id} value={item.id}>
                                         {item.sku} — {item.name} ({item.quantity} {item.unit})
@@ -419,14 +492,14 @@ export default function InventoryPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <label htmlFor="movement-type" className="block text-xs text-neutral-600">
+                                <label htmlFor="movement-type" className="block text-xs font-medium text-neutral-700">
                                     Movement Type
                                 </label>
                                 <select
                                     id="movement-type"
                                     value={movementType}
                                     onChange={(e) => setMovementType(e.target.value as MovementType)}
-                                    className={`mt-1 ${inputClass}`}
+                                    className={`mt-1.5 ${inputClass}`}
                                 >
                                     <option value="ISSUE">ISSUE</option>
                                     <option value="RECEIPT">RECEIPT</option>
@@ -434,8 +507,8 @@ export default function InventoryPage() {
                                 </select>
                             </div>
                             <div>
-                                <label htmlFor="delta-qty" className="block text-xs text-neutral-600">
-                                    Delta Quantity (e.g. -5.000 or +10.000)
+                                <label htmlFor="delta-qty" className="block text-xs font-medium text-neutral-700">
+                                    Delta Quantity
                                 </label>
                                 <input
                                     id="delta-qty"
@@ -443,27 +516,27 @@ export default function InventoryPage() {
                                     required
                                     value={deltaQty}
                                     onChange={(e) => setDeltaQty(e.target.value)}
-                                    className={`mt-1 ${inputClass}`}
+                                    className={`mt-1.5 ${inputClass}`}
                                 />
                             </div>
                         </div>
                         <div>
-                            <label htmlFor="adjust-reason" className="block text-xs text-neutral-600">
-                                Reason (required)
+                            <label htmlFor="adjust-reason" className="block text-xs font-medium text-neutral-700">
+                                Adjustment Reason
                             </label>
                             <input
                                 id="adjust-reason"
                                 type="text"
                                 required
-                                placeholder="e.g. Production batch #14 or cycle count"
+                                placeholder="Enter adjustment reason"
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
-                                className={`mt-1 ${inputClass}`}
+                                className={`mt-1.5 ${inputClass}`}
                             />
                         </div>
                         <button
                             type="submit"
-                            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
+                            className="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
                         >
                             Record Adjustment
                         </button>

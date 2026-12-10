@@ -13,7 +13,7 @@ const SEEDED_USERS = {
         label: "Staff",
     },
     manager: {
-        email: "manager@bizops.local",
+        email: "manager@gmail.com",
         password: "ManagerPass123!",
         label: "Manager",
     },
@@ -22,6 +22,11 @@ const SEEDED_USERS = {
         password: "ViewerPass123!",
         label: "Viewer",
     },
+    admin: {
+        email: "admin@gmail.com",
+        password: "AdminPass123!",
+        label: "Admin",
+    }
 } as const;
 
 export default function LoginPage() {
@@ -59,7 +64,7 @@ export default function LoginPage() {
                 window.localStorage.setItem("bizops_token", data.access_token);
             }
 
-            router.push("/inventory");
+            router.push("/dashboard");
         } catch (err) {
             setErrorMsg(err instanceof Error ? err.message : "Network error while signing in.");
         } finally {
@@ -75,10 +80,10 @@ export default function LoginPage() {
                         Sign In
                     </h1>
                     <Link
-                        href="/inventory"
+                        href="/register"
                         className="text-sm text-neutral-600 underline decoration-neutral-300 underline-offset-4 transition hover:text-neutral-950"
                     >
-                        Go to Inventory
+                        Create Account
                     </Link>
                 </div>
 
@@ -149,15 +154,6 @@ export default function LoginPage() {
                         ))}
                     </div>
                 </section>
-                <p className="text-center text-xs text-neutral-600">
-                    Need an account?{" "}
-                    <Link
-                        href="/register"
-                        className="font-medium text-neutral-900 underline decoration-neutral-300 underline-offset-4 transition hover:text-neutral-950"
-                    >
-                        Register
-                    </Link>
-                </p>
             </main>
         </div>
     );

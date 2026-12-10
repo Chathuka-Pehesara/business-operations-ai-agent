@@ -42,7 +42,7 @@ export default function RegisterPage() {
                 window.localStorage.setItem("bizops_token", data.access_token);
             }
 
-            router.push("/inventory");
+            router.push("/login");
         } catch (err) {
             setErrorMsg(err instanceof Error ? err.message : "Network error while registering.");
         } finally {
